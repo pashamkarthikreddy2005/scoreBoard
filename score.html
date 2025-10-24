@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>St Paul's Lutheran Church Score Tracker (Local)</title>
+    <!-- Load Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f9;
+        }
+        .score-button {
+            transition: all 0.1s;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1),
+                        0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        .score-button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 10px -1px rgba(0, 0, 0, 0.15),
+                        0 3px 6px -3px rgba(0, 0, 0, 0.1);
+        }
+        .score-button:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 3px -1px rgba(0, 0, 0, 0.1),
+                        0 1px 2px -2px rgba(0, 0, 0, 0.1);
+        }
+        .name-input {
+            transition: border-color 0.15s;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+<header class="bg-indigo-600 shadow-xl py-4 mb-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h1 class="text-3xl font-extrabold text-white text-center rounded-lg">
+            St Paul's Lutheran Church
+        </h1>
+        <p class="text-indigo-200 text-center mt-1">Select a court below to update its score.</p>
+    </div>
+</header>
+
+<main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-12">
+    <div id="app-content">
+        <div id="score-panel-container"
+             class="bg-white p-6 sm:p-8 rounded-2xl shadow-xl border border-indigo-100 mb-8">
+        </div>
+
+        <h2 class="text-2xl font-bold text-gray-700 mb-4 border-b pb-2">All Court Status Summary</h2>
+
+        <div id="all-courts-summary" class="grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
+
+        <div class="mt-12">
+            <h2 class="text-2xl font-bold text-gray-700 mb-4 border-b pb-2">Completed Match History</h2>
+            <div id="game-history-list" class="space-y-3"></div>
+        </div>
+    </div>
+</main>
+
+<script>
+    // --- GLOBAL STATE ---
+    let courtsState = [
+        { courtId: 4, name: 'Court 4', nameA: 'Player 1', nameB: 'Player 2', scoreA: 0, scoreB: 0, status: 'Ready' },
+        { courtId: 5, name: 'Court 5', nameA: 'Player 1', nameB: 'Player 2', scoreA: 0, scoreB: 0, status: 'Ready' },
+        { courtId: 6, name: 'Court 6', nameA: 'Player 1', nameB: 'Player 2', scoreA: 0, scoreB: 0, status: 'Ready' },
+    ];
+    let gameHistory = [];
+    let selectedCourtId = courtsState[0].courtId;
+
+    const scorePanelContainer = document.getElementById('score-panel-container');
+
+    // --- CORE GAME LOGIC ---
+    function checkWin(scoreA, scoreB) {
+        const diff = Math.abs(scoreA - scoreB);
+        if ((scoreA >= 21 || scoreB >= 21) && diff >= 2) return true;
+        if (scoreA === 30 || scoreB === 30) return true;
+        return false;
+    }
+
+    window.incrementScore = function (player) {
+        const court = courtsState.find(c => c.courtId === selectedCourtId);
+        if (!court || court.status === 'Finished') return;
+
+        if (player === 'A') court.scoreA++;
+        else court.scoreB++;
+
+        if (court.status === 'Ready') court.status = 'In Progress';
+
+        if (checkWin(court.scoreA, court.scoreB)) {
+            const winner = court.scoreA > court.scoreB ? court.nameA : court.nameB;
+            const opponent = court.scoreA > court.scoreB ? court.nameB : court.nameA;
+            const winnerScore = Math.max(court.scoreA, court.scoreB);
+            const opponentScore = Math.min(court.scoreA, court.scoreB);
+
+            gameHistory.push({
+                courtId: court.courtId,
+                winnerName: winner,
+                opponentName: opponent,
+                winnerScore,
+                opponentScore,
+                timestamp: new Date().toLocaleTimeString(),
+            });
+
+            court.status = 'Finished';
+            court.winner = winner;
+        }
+
+        renderApp();
+    };
+
+    window.updatePlayerName = function (player, inputElement) {
+        const court = courtsState.find(c => c.courtId === selectedCourtId);
+        if (!court) return;
+
+        const namePlaceholder = `Player ${player === 'A' ? 1 : 2}`;
+        const newName = inputElement.value.trim() || namePlaceholder;
+
+        if (player === 'A') court.nameA = newName;
+        else court.nameB = newName;
+
+        renderApp();
+    };
+
+    window.resetCourt = function (courtId) {
+        const court = courtsState.find(c => c.courtId === courtId);
+        if (court) {
+            court.scoreA = 0;
+            court.scoreB = 0;
+            court.status = 'Ready';
+            court.winner = null;
+            renderApp();
+        }
+    };
+
+    window.updateSelectedCourt = function (newIdString) {
+        selectedCourtId = parseInt(newIdString, 10);
+        renderMainPanel();
+    };
+
+    // --- RENDER FUNCTIONS ---
+    function renderMainPanel() {
+        const court = courtsState.find(c => c.courtId === selectedCourtId);
+        if (!court) return;
+
+        const isFinished = court.status === 'Finished';
+        const buttonDisabledClass = isFinished ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-700';
+        const deuceWarning = (court.scoreA === court.scoreB && court.scoreA >= 20);
+        const getShortName = (name) => name.split(/\s|\(|\)|\//)[0];
+
+        scorePanelContainer.innerHTML = `
+            <div class="flex flex-col sm:flex-row items-center justify-between mb-6 pb-4 border-b border-gray-200">
+                <div class="flex items-center space-x-3 mb-4 sm:mb-0">
+                    <label for="court-selector" class="font-semibold text-lg text-gray-700">Select Court:</label>
+                    <select id="court-selector" onchange="updateSelectedCourt(this.value)"
+                        class="p-2 border border-gray-300 rounded-lg bg-white shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-lg font-medium">
+                        ${courtsState.map(c => `
+                            <option value="${c.courtId}" ${c.courtId === selectedCourtId ? 'selected' : ''}>
+                                ${c.name}
+                            </option>`).join('')}
+                    </select>
+                </div>
+
+                <div class="flex space-x-3 w-full sm:w-auto">
+                    <button onclick="resetCourt(${court.courtId})"
+                        class="flex-1 text-sm p-3 rounded-lg bg-red-500 text-white hover:bg-red-600 font-medium">
+                        Reset Game
+                    </button>
+                </div>
+            </div>
+
+            ${deuceWarning ? `
+                <div class="mb-4 p-3 bg-red-100 text-center rounded-lg border border-red-300">
+                    <p class="text-red-700 font-bold">⚠ DEUCE! Must win by 2 points (or reach 30).</p>
+                </div>` : ''}
+
+            ${isFinished ? `
+                <div class="mb-4 p-6 bg-yellow-100 border-l-4 border-yellow-500 rounded-lg text-center">
+                    <p class="text-2xl font-extrabold text-yellow-800">🏆 GAME OVER! Winner: ${court.winner}</p>
+                    <p class="text-lg text-yellow-700 mt-1">Final Score: ${court.scoreA} - ${court.scoreB}</p>
+                    <p class="text-sm text-yellow-600 mt-2">Reset to start a new match on this court.</p>
+                </div>` : ''}
+
+            <div class="flex justify-between items-center space-x-4">
+                <div class="text-center w-1/2 p-4 bg-gray-50 rounded-xl border border-gray-200">
+                    <input type="text" value="${court.nameA}" onblur="updatePlayerName('A', this)"
+                        onkeydown="if(event.key==='Enter'){this.blur();event.preventDefault();}"
+                        placeholder="Player 1 Name"
+                        class="name-input w-full text-center text-2xl font-semibold text-gray-700 mb-2 p-1 border-b border-indigo-300 focus:outline-none focus:border-indigo-600 rounded-sm bg-gray-50 truncate" />
+                    <div class="text-8xl font-black text-indigo-600 py-4">${court.scoreA}</div>
+                    <button onclick="incrementScore('A')"
+                        class="score-button mt-4 w-full bg-indigo-600 text-white p-3 rounded-xl font-bold text-lg ${buttonDisabledClass}"
+                        ${isFinished ? 'disabled' : ''}>
+                        ${isFinished ? 'Game Finished' : '+ Point for ' + getShortName(court.nameA)}
+                    </button>
+                </div>
+
+                <div class="text-2xl font-bold text-gray-400">vs</div>
+
+                <div class="text-center w-1/2 p-4 bg-gray-50 rounded-xl border border-gray-200">
+                    <input type="text" value="${court.nameB}" onblur="updatePlayerName('B', this)"
+                        onkeydown="if(event.key==='Enter'){this.blur();event.preventDefault();}"
+                        placeholder="Player 2 Name"
+                        class="name-input w-full text-center text-2xl font-semibold text-gray-700 mb-2 p-1 border-b border-indigo-300 focus:outline-none focus:border-indigo-600 rounded-sm bg-gray-50 truncate" />
+                    <div class="text-8xl font-black text-indigo-600 py-4">${court.scoreB}</div>
+                    <button onclick="incrementScore('B')"
+                        class="score-button mt-4 w-full bg-indigo-600 text-white p-3 rounded-xl font-bold text-lg ${buttonDisabledClass}"
+                        ${isFinished ? 'disabled' : ''}>
+                        ${isFinished ? 'Game Finished' : '+ Point for ' + getShortName(court.nameB)}
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderSummaryViews() {
+        const summaryContainer = document.getElementById('all-courts-summary');
+        summaryContainer.innerHTML = courtsState.map(court => {
+            const isSelected = court.courtId === selectedCourtId;
+            let statusClass = 'bg-gray-100 text-gray-600';
+            if (court.status === 'In Progress') statusClass = 'bg-indigo-100 text-indigo-800';
+            else if (court.status === 'Finished') statusClass = 'bg-green-100 text-green-800';
+
+            return `
+                <div class="p-3 rounded-xl shadow-md cursor-pointer transition duration-150
+                    ${isSelected ? 'border-4 border-indigo-500 ring-2 ring-indigo-300' : 'border border-gray-200 hover:shadow-lg'}"
+                    onclick="updateSelectedCourt(${court.courtId})">
+                    <h3 class="font-bold text-md mb-1 ${isSelected ? 'text-indigo-700' : 'text-gray-800'}">${court.name}</h3>
+                    <div class="flex justify-between items-center text-xl font-extrabold text-gray-900 mb-1">
+                        <span>${court.scoreA}</span><span class="text-gray-400">-</span><span>${court.scoreB}</span>
+                    </div>
+                    <div class="text-xs font-semibold px-2 py-1 rounded-full text-center ${statusClass}">
+                        ${court.status}
+                    </div>
+                </div>`;
+        }).join('');
+    }
+
+    function renderGameHistory() {
+        const historyList = document.getElementById('game-history-list');
+        const historyData = gameHistory.slice().reverse();
+        if (historyData.length === 0) {
+            historyList.innerHTML = '<p class="text-gray-500 italic p-4 bg-gray-50 rounded-lg border border-gray-200">No matches have been completed yet.</p>';
+            return;
+        }
+
+        historyList.innerHTML = historyData.map(match => `
+            <div class="flex justify-between items-center p-4 bg-white border border-green-200 rounded-xl shadow-sm hover:shadow-md transition duration-150">
+                <div class="flex flex-col text-left w-1/2 pr-2">
+                    <span class="text-lg font-bold text-green-700 truncate" title="${match.winnerName}">🏆 ${match.winnerName}</span>
+                    <span class="text-3xl font-extrabold text-green-600">${match.winnerScore}</span>
+                </div>
+                <div class="flex flex-col items-center text-gray-500 text-sm font-medium">
+                    <span class="font-bold">vs</span>
+                    <span class="text-xs mt-1 text-gray-400">Court ${match.courtId}</span>
+                    <span class="text-xs text-gray-400">${match.timestamp}</span>
+                </div>
+                <div class="flex flex-col text-right w-1/2 pl-2">
+                    <span class="text-lg font-medium text-gray-700 truncate" title="${match.opponentName}">${match.opponentName}</span>
+                    <span class="text-3xl font-extrabold text-gray-400">${match.opponentScore}</span>
+                </div>
+            </div>`).join('');
+    }
+
+    function renderApp() {
+        renderMainPanel();
+        renderSummaryViews();
+        renderGameHistory();
+    }
+
+    window.onload = renderApp;
+</script>
+
+</body>
+</html>
